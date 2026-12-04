@@ -57,8 +57,8 @@ module Admin
     end
 
     def start_new_round
-      unless @video.ended?
-        redirect_to admin_video_path(@video), alert: "End the current round before starting a new one."
+      unless @video.voting? || @video.ended?
+        redirect_to admin_video_path(@video), alert: "Start a new round from thumbnail voting or after a round has ended."
         return
       end
 
