@@ -13,21 +13,32 @@ class ProfilesController < ApplicationController
     # Get all video shares for these recipients, with eager-loaded associations
     @video_shares = VideoShare
       .where(recipient_id: recipient_ids)
-      .includes(video: [ :admin_user, { variants: { title_thumbnail_pairs: { thumbnail_attachment: :blob } } } ], recipient: [])
+      .includes(video: [ :admin_user, :voting_rounds, { variants: { title_thumbnail_pairs: { thumbnail_attachment: :blob } } } ], recipient: [])
       .order(created_at: :desc)
 
-    # Precompute voting progress per video
-    voted_video_ids = VariantVote.where(voter_name: voter_name).select(:video_id).distinct.pluck(:video_id)
-    feedback_video_ids = VoteFeedback.where(voter_name: voter_name).pluck(:video_id)
+    videos = @video_shares.map(&:video)
+    round_ids = videos.filter_map { |video| (video.ended? ? video.latest_round : video.current_round)&.id }
+
+    voted_round_ids = if round_ids.any?
+      VariantVote.where(voter_name: voter_name, voting_round_id: round_ids).distinct.pluck(:voting_round_id)
+    else
+      []
+    end
+    feedback_round_ids = if round_ids.any?
+      VoteFeedback.where(voter_name: voter_name, voting_round_id: round_ids).pluck(:voting_round_id)
+    else
+      []
+    end
 
     @voting_progress = {}
-    concept_vote_video_ids = ConceptVote.joins(:concept).where(concepts: { video_id: @video_shares.map(&:video_id) }, voter_name: voter_name).pluck("concepts.video_id").uniq
+    concept_vote_video_ids = ConceptVote.joins(:concept).where(concepts: { video_id: videos.map(&:id) }, voter_name: voter_name).pluck("concepts.video_id").uniq
 
     @video_shares.each do |vs|
       video = vs.video
+      round = video.ended? ? video.latest_round : video.current_round
       has_concept_votes = concept_vote_video_ids.include?(video.id)
-      has_votes = voted_video_ids.include?(video.id)
-      has_feedback = feedback_video_ids.include?(video.id)
+      has_votes = round && voted_round_ids.include?(round.id)
+      has_feedback = round && feedback_round_ids.include?(round.id)
 
       @voting_progress[video.id] =
         if video.concept_planning?

@@ -23,8 +23,9 @@ module Admin
     def clear_votes
       @video_share = @video.video_shares.find(params[:id])
       name = @video_share.recipient.name
-      @video.clear_votes_for!(name)
-      redirect_to admin_video_path(@video), notice: "Cleared #{name}'s votes. They still have access."
+      round = @video.current_round || @video.latest_round
+      @video.clear_votes_for!(name, round: round)
+      redirect_to admin_video_path(@video), notice: "Cleared #{name}'s votes for #{round&.label || 'this round'}. They still have access."
     end
 
     private

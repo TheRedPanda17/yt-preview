@@ -3,26 +3,28 @@ class PreviewsController < ApplicationController
 
   def show
     @video = Video.includes(
-      :admin_user, :vote_feedbacks, :top_picks,
+      :admin_user, :voting_rounds, :vote_feedbacks, :top_picks, :variant_votes,
       video_shares: :recipient,
       concepts: { concept_pairs: { thumbnail_attachment: :blob }, concept_votes: [] },
-      variants: { title_thumbnail_pairs: [ :pair_votes, :top_picks, { thumbnail_attachment: :blob } ] }
+      variants: { title_thumbnail_pairs: [ :pair_votes, :top_picks, { thumbnail_attachment: :blob } ], pair_votes: [], variant_votes: [] }
     ).find_by!(share_token: params[:share_token])
     @video_share = @video.video_shares.includes(:recipient).find_by!(token: params[:recipient_token])
     @recipient = @video_share.recipient
     @admin = @video.admin_user
-    @variants = @video.variants.includes(:variant_votes)
+    @variants = @video.variants
+    @voting_round = @video.ended? ? @video.latest_round : @video.current_round
+    round_id = @voting_round&.id
 
     # Auto-set voter name from recipient
     cookies.signed.permanent[:voter_name] = @recipient.name
 
-    # Precompute voter state (needed for both active voting and results)
+    # Precompute voter state for the active/latest round
     @my_concept_votes = @video.concepts.flat_map(&:concept_votes).select { |v| v.voter_name == voter_name }
-    @my_variant_votes = @video.variant_votes.select { |v| v.voter_name == voter_name }
-    @my_top_picks = @video.top_picks.select { |tp| tp.voter_name == voter_name }.sort_by(&:position)
-    @existing_feedback = @video.vote_feedbacks.detect { |f| f.voter_name == voter_name }
+    @my_variant_votes = @video.variant_votes.select { |v| v.voter_name == voter_name && v.voting_round_id == round_id }
+    @my_top_picks = @video.top_picks.select { |tp| tp.voter_name == voter_name && tp.voting_round_id == round_id }.sort_by(&:position)
+    @existing_feedback = @video.vote_feedbacks.detect { |f| f.voter_name == voter_name && f.voting_round_id == round_id }
     @my_pair_votes = @variants.each_with_object({}) do |v, h|
-      pv = v.pair_votes.detect { |pv| pv.voter_name == voter_name }
+      pv = v.pair_votes.detect { |vote| vote.voter_name == voter_name && vote.voting_round_id == round_id }
       h[v.id] = pv.title_thumbnail_pair_id if pv
     end
 
@@ -46,7 +48,9 @@ class PreviewsController < ApplicationController
     # Step counts for progress bar
     @total_variants = @variants.size
     @variant_ranks_done = @my_variant_votes.size == @total_variants
-    @pair_votes_cast = @variants.count { |v| v.pair_votes.any? { |pv| pv.voter_name == voter_name } }
+    @pair_votes_cast = @variants.count do |v|
+      v.pair_votes.any? { |pv| pv.voter_name == voter_name && pv.voting_round_id == round_id }
+    end
     @all_pairs_voted = @pair_votes_cast == @total_variants
     @has_top_picks = @my_top_picks.size == 3
   rescue ActiveRecord::RecordNotFound
