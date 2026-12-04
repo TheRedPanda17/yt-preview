@@ -250,6 +250,12 @@
   </div>
 </div>
 
+  <% else %>
+    <div class="px-5 py-12 text-center border-b border-gray-200">
+      <p class="text-sm text-gray-400">No votes yet<%= @results_round ? " for #{@results_round.label.downcase}" : "" %>. Share the preview link to start collecting feedback.</p>
+    </div>
+  <% end %>
+
 <!-- Feedback & Interest Scores (video-wide, not per round) -->
 <% feedbacks = video_feedbacks.sort_by(&:created_at).reverse %>
 <div class="px-5 py-4">
@@ -322,9 +328,4 @@
     <p class="text-sm text-gray-400">No feedback submitted yet.</p>
   <% end %>
 </div>
-  <% else %>
-    <div class="px-5 py-12 text-center">
-      <p class="text-sm text-gray-400">No votes yet<%= @results_round ? " for #{@results_round.label.downcase}" : "" %>. Share the preview link to start collecting feedback.</p>
-    </div>
-  <% end %>
 </div>
