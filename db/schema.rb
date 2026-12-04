@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[7.2].define(version: 2026_12_04_190000) do
+ActiveRecord::Schema[7.2].define(version: 2026_12_04_195000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "plpgsql"
 
@@ -209,10 +209,8 @@ ActiveRecord::Schema[7.2].define(version: 2026_12_04_190000) do
     t.text "comments"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
-    t.bigint "voting_round_id", null: false
+    t.index ["video_id", "voter_name"], name: "index_vote_feedbacks_on_video_id_and_voter_name", unique: true
     t.index ["video_id"], name: "index_vote_feedbacks_on_video_id"
-    t.index ["voting_round_id", "voter_name"], name: "index_vote_feedbacks_on_round_and_voter", unique: true
-    t.index ["voting_round_id"], name: "index_vote_feedbacks_on_voting_round_id"
   end
 
   create_table "voting_rounds", force: :cascade do |t|
@@ -247,6 +245,5 @@ ActiveRecord::Schema[7.2].define(version: 2026_12_04_190000) do
   add_foreign_key "video_shares", "videos"
   add_foreign_key "videos", "admin_users"
   add_foreign_key "vote_feedbacks", "videos"
-  add_foreign_key "vote_feedbacks", "voting_rounds"
   add_foreign_key "voting_rounds", "videos"
 end

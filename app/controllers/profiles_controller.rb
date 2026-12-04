@@ -24,11 +24,12 @@ class ProfilesController < ApplicationController
     else
       []
     end
-    feedback_round_ids = if round_ids.any?
-      VoteFeedback.where(voter_name: voter_name, voting_round_id: round_ids).pluck(:voting_round_id)
+    top_pick_round_ids = if round_ids.any?
+      TopPick.where(voter_name: voter_name, voting_round_id: round_ids).distinct.pluck(:voting_round_id)
     else
       []
     end
+    feedback_video_ids = VoteFeedback.where(voter_name: voter_name, video_id: videos.map(&:id)).pluck(:video_id)
 
     @voting_progress = {}
     concept_vote_video_ids = ConceptVote.joins(:concept).where(concepts: { video_id: videos.map(&:id) }, voter_name: voter_name).pluck("concepts.video_id").uniq
@@ -38,12 +39,13 @@ class ProfilesController < ApplicationController
       round = video.ended? ? video.latest_round : video.current_round
       has_concept_votes = concept_vote_video_ids.include?(video.id)
       has_votes = round && voted_round_ids.include?(round.id)
-      has_feedback = round && feedback_round_ids.include?(round.id)
+      has_round_top_picks = round && top_pick_round_ids.include?(round.id)
+      has_feedback = feedback_video_ids.include?(video.id)
 
       @voting_progress[video.id] =
         if video.concept_planning?
           has_concept_votes ? :completed : :not_started
-        elsif has_feedback
+        elsif has_round_top_picks && has_feedback
           :completed
         elsif has_votes
           :in_progress

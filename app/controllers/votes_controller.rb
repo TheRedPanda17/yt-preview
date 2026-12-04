@@ -114,8 +114,7 @@ class VotesController < ApplicationController
   end
 
   def submit_feedback
-    feedback = @voting_round.vote_feedbacks.find_or_initialize_by(voter_name: voter_name)
-    feedback.video = @video
+    feedback = @video.vote_feedbacks.find_or_initialize_by(voter_name: voter_name)
     feedback.interest_score = params[:interest_score]
     feedback.comments = params[:comments]
 

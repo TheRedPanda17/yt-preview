@@ -22,7 +22,7 @@ class PreviewsController < ApplicationController
     @my_concept_votes = @video.concepts.flat_map(&:concept_votes).select { |v| v.voter_name == voter_name }
     @my_variant_votes = @video.variant_votes.select { |v| v.voter_name == voter_name && v.voting_round_id == round_id }
     @my_top_picks = @video.top_picks.select { |tp| tp.voter_name == voter_name && tp.voting_round_id == round_id }.sort_by(&:position)
-    @existing_feedback = @video.vote_feedbacks.detect { |f| f.voter_name == voter_name && f.voting_round_id == round_id }
+    @existing_feedback = @video.vote_feedbacks.detect { |f| f.voter_name == voter_name }
     @my_pair_votes = @variants.each_with_object({}) do |v, h|
       pv = v.pair_votes.detect { |vote| vote.voter_name == voter_name && vote.voting_round_id == round_id }
       h[v.id] = pv.title_thumbnail_pair_id if pv

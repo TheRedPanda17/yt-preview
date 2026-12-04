@@ -199,7 +199,8 @@ module Admin
 
       @round_variant_votes = @video.variant_votes.select { |v| v.voting_round_id == round_id }
       @round_top_picks = @video.top_picks.select { |tp| tp.voting_round_id == round_id }
-      @round_vote_feedbacks = @video.vote_feedbacks.select { |f| f.voting_round_id == round_id }
+      # Interest/feedback is video-scoped and shown on every round's results.
+      @video_vote_feedbacks = @video.vote_feedbacks.to_a
       @round_pair_votes_by_variant = @video.variants.each_with_object({}) do |variant, hash|
         hash[variant.id] = variant.pair_votes.select { |pv| pv.voting_round_id == round_id }
       end

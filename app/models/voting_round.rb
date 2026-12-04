@@ -5,7 +5,6 @@ class VotingRound < ApplicationRecord
   has_many :variant_votes, dependent: :destroy
   has_many :pair_votes, dependent: :destroy
   has_many :top_picks, dependent: :destroy
-  has_many :vote_feedbacks, dependent: :destroy
 
   validates :number, presence: true, uniqueness: { scope: :video_id },
                      numericality: { only_integer: true, greater_than: 0 }

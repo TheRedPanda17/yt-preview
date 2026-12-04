@@ -87,7 +87,7 @@ class Video < ApplicationRecord
       round.variant_votes.where(voter_name: voter_name).delete_all
       round.pair_votes.where(voter_name: voter_name).delete_all
       round.top_picks.where(voter_name: voter_name).delete_all
-      round.vote_feedbacks.where(voter_name: voter_name).delete_all
+      # Interest/feedback stays on the video across rounds — not cleared with round votes.
       ConceptVote.where(concept_id: concepts.select(:id), voter_name: voter_name).delete_all
     end
   end
