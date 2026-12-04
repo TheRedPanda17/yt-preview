@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[7.2].define(version: 2026_06_27_003806) do
+ActiveRecord::Schema[7.2].define(version: 2026_12_04_195000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "plpgsql"
 
@@ -107,9 +107,11 @@ ActiveRecord::Schema[7.2].define(version: 2026_06_27_003806) do
     t.string "voter_name", null: false
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.bigint "voting_round_id", null: false
     t.index ["title_thumbnail_pair_id"], name: "index_pair_votes_on_title_thumbnail_pair_id"
-    t.index ["variant_id", "voter_name"], name: "index_pair_votes_on_variant_id_and_voter_name", unique: true
     t.index ["variant_id"], name: "index_pair_votes_on_variant_id"
+    t.index ["voting_round_id", "variant_id", "voter_name"], name: "index_pair_votes_on_round_variant_voter", unique: true
+    t.index ["voting_round_id"], name: "index_pair_votes_on_voting_round_id"
   end
 
   create_table "recipients", force: :cascade do |t|
@@ -141,10 +143,12 @@ ActiveRecord::Schema[7.2].define(version: 2026_06_27_003806) do
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
     t.integer "position", default: 0, null: false
+    t.bigint "voting_round_id", null: false
     t.index ["title_thumbnail_pair_id"], name: "index_top_picks_on_title_thumbnail_pair_id"
-    t.index ["video_id", "title_thumbnail_pair_id", "voter_name"], name: "index_top_picks_uniqueness", unique: true
-    t.index ["video_id", "voter_name"], name: "index_top_picks_on_video_and_voter"
     t.index ["video_id"], name: "index_top_picks_on_video_id"
+    t.index ["voting_round_id", "title_thumbnail_pair_id", "voter_name"], name: "index_top_picks_on_round_pair_voter", unique: true
+    t.index ["voting_round_id", "voter_name"], name: "index_top_picks_on_round_and_voter"
+    t.index ["voting_round_id"], name: "index_top_picks_on_voting_round_id"
   end
 
   create_table "variant_votes", force: :cascade do |t|
@@ -154,10 +158,12 @@ ActiveRecord::Schema[7.2].define(version: 2026_06_27_003806) do
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
     t.integer "position", default: 0, null: false
+    t.bigint "voting_round_id", null: false
     t.index ["variant_id"], name: "index_variant_votes_on_variant_id"
-    t.index ["video_id", "variant_id", "voter_name"], name: "index_variant_votes_on_video_variant_voter", unique: true
-    t.index ["video_id", "voter_name", "position"], name: "index_variant_votes_on_video_voter_position", unique: true
     t.index ["video_id"], name: "index_variant_votes_on_video_id"
+    t.index ["voting_round_id", "variant_id", "voter_name"], name: "index_variant_votes_on_round_variant_voter", unique: true
+    t.index ["voting_round_id", "voter_name", "position"], name: "index_variant_votes_on_round_voter_position", unique: true
+    t.index ["voting_round_id"], name: "index_variant_votes_on_voting_round_id"
   end
 
   create_table "variants", force: :cascade do |t|
@@ -207,6 +213,16 @@ ActiveRecord::Schema[7.2].define(version: 2026_06_27_003806) do
     t.index ["video_id"], name: "index_vote_feedbacks_on_video_id"
   end
 
+  create_table "voting_rounds", force: :cascade do |t|
+    t.bigint "video_id", null: false
+    t.integer "number", null: false
+    t.string "status", default: "open", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["video_id", "number"], name: "index_voting_rounds_on_video_id_and_number", unique: true
+    t.index ["video_id"], name: "index_voting_rounds_on_video_id"
+  end
+
   add_foreign_key "active_storage_attachments", "active_storage_blobs", column: "blob_id"
   add_foreign_key "active_storage_variant_records", "active_storage_blobs", column: "blob_id"
   add_foreign_key "channel_videos", "admin_users"
@@ -215,15 +231,19 @@ ActiveRecord::Schema[7.2].define(version: 2026_06_27_003806) do
   add_foreign_key "concepts", "videos"
   add_foreign_key "pair_votes", "title_thumbnail_pairs"
   add_foreign_key "pair_votes", "variants"
+  add_foreign_key "pair_votes", "voting_rounds"
   add_foreign_key "recipients", "admin_users"
   add_foreign_key "title_thumbnail_pairs", "variants"
   add_foreign_key "top_picks", "title_thumbnail_pairs"
   add_foreign_key "top_picks", "videos"
+  add_foreign_key "top_picks", "voting_rounds"
   add_foreign_key "variant_votes", "variants"
   add_foreign_key "variant_votes", "videos"
+  add_foreign_key "variant_votes", "voting_rounds"
   add_foreign_key "variants", "videos"
   add_foreign_key "video_shares", "recipients"
   add_foreign_key "video_shares", "videos"
   add_foreign_key "videos", "admin_users"
   add_foreign_key "vote_feedbacks", "videos"
+  add_foreign_key "voting_rounds", "videos"
 end

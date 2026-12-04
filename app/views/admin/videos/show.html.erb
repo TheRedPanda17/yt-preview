@@ -9,6 +9,9 @@
     <% else %>
       <span class="text-xs font-medium px-2.5 py-1 rounded-full bg-green-100 text-green-700">Voting</span>
     <% end %>
+    <% if (round = @video.current_round || @video.latest_round) %>
+      <span class="text-xs font-medium px-2.5 py-1 rounded-full bg-gray-100 text-gray-600"><%= round.label %><%= " (closed)" if round.closed? %></span>
+    <% end %>
   </div>
   <p class="text-sm text-gray-500 mt-1">Sample views: <%= @video.sample_views %></p>
 
@@ -23,14 +26,22 @@
         Advance to Thumbnail Voting
       <% end %>
     <% elsif @video.voting? %>
-      <%= button_to end_voting_admin_video_path(@video), method: :patch, form: { class: "inline-flex" }, class: "#{toolbar_btn} cursor-pointer", data: { turbo_confirm: "End voting for this video? Voters will see the results page instead." } do %>
+      <%= button_to end_voting_admin_video_path(@video), method: :patch, form: { class: "inline-flex" }, class: "#{toolbar_btn} cursor-pointer", data: { turbo_confirm: "End #{(@video.current_round || @video.latest_round)&.label || 'voting'}? Voters will see the results page instead." } do %>
         <svg class="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" /></svg>
         End Voting
       <% end %>
+      <%= button_to start_new_round_admin_video_path(@video), method: :patch, form: { class: "inline-flex" }, class: "#{toolbar_btn} cursor-pointer", data: { turbo_confirm: "Start a new voting round now? Current round votes are preserved as #{(@video.current_round || @video.latest_round)&.label || 'the prior round'}. A/B test selections will be cleared. Voters will need to vote again in the new round." } do %>
+        <svg class="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" /></svg>
+        Start New Round
+      <% end %>
     <% else %>
-      <%= button_to reopen_voting_admin_video_path(@video), method: :patch, form: { class: "inline-flex" }, class: "#{toolbar_btn} cursor-pointer", data: { turbo_confirm: "Reopen voting? Voters will be able to vote again." } do %>
+      <%= button_to reopen_voting_admin_video_path(@video), method: :patch, form: { class: "inline-flex" }, class: "#{toolbar_btn} cursor-pointer", data: { turbo_confirm: "Reopen #{(@video.latest_round)&.label || 'voting'} without starting a new round? Prior votes in this round stay editable." } do %>
         <svg class="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" /></svg>
-        Reopen Voting
+        Reopen Round
+      <% end %>
+      <%= button_to start_new_round_admin_video_path(@video), method: :patch, form: { class: "inline-flex" }, class: "#{toolbar_btn} cursor-pointer", data: { turbo_confirm: "Start a new voting round? Prior round results are preserved. A/B test selections will be cleared. You can add new options before sharing again." } do %>
+        <svg class="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" /></svg>
+        Start New Round
       <% end %>
     <% end %>
     <%= link_to concept_results_admin_video_path(@video), class: toolbar_btn do %>
@@ -69,7 +80,10 @@
 <!-- Share with Recipients -->
 <% video_shares = @video.video_shares.includes(:recipient).order("recipients.name") %>
 <%
-  # Precompute vote progress for summary
+  # Precompute vote progress for the current/latest round
+  progress_round = @progress_round || @video.current_round || @video.latest_round
+  progress_round_id = progress_round&.id
+  round_variant_votes = @video.variant_votes.select { |v| v.voting_round_id == progress_round_id }
   variants_with_pairs = @video.variants.select { |v| v.title_thumbnail_pairs.any? }
   total_pair_slots = variants_with_pairs.size
   total_variant_count_for_summary = @video.variants.size
@@ -78,9 +92,9 @@
   votes_not_started = 0
   video_shares.each do |share|
     name = share.recipient.name
-    vr_count = @video.variant_votes.count { |v| v.voter_name == name }
+    vr_count = round_variant_votes.count { |v| v.voter_name == name }
     has_all_variants = vr_count == total_variant_count_for_summary && total_variant_count_for_summary > 0
-    pv_cast = variants_with_pairs.count { |v| v.pair_votes.any? { |pv| pv.voter_name == name } }
+    pv_cast = variants_with_pairs.count { |v| v.pair_votes.any? { |pv| pv.voter_name == name && pv.voting_round_id == progress_round_id } }
     if has_all_variants && pv_cast == total_pair_slots && total_pair_slots > 0
       votes_all_done += 1
     elsif vr_count > 0 || pv_cast > 0
@@ -187,11 +201,11 @@
             <div class="flex items-center gap-2 ml-3">
               <%
                 name = recipient.name
-                variant_rank_count = @video.variant_votes.count { |v| v.voter_name == name }
+                variant_rank_count = round_variant_votes.count { |v| v.voter_name == name }
                 total_variant_count = @video.variants.size
                 has_variant_rankings = variant_rank_count == total_variant_count && total_variant_count > 0
                 variants_with_pairs = @video.variants.select { |v| v.title_thumbnail_pairs.any? }
-                pair_votes_cast = variants_with_pairs.count { |v| v.pair_votes.any? { |pv| pv.voter_name == name } }
+                pair_votes_cast = variants_with_pairs.count { |v| v.pair_votes.any? { |pv| pv.voter_name == name && pv.voting_round_id == progress_round_id } }
                 total_pair_slots = variants_with_pairs.size
                 all_done = has_variant_rankings && pair_votes_cast == total_pair_slots && total_pair_slots > 0
                 has_any_vote = variant_rank_count > 0 || pair_votes_cast > 0
@@ -210,7 +224,7 @@
               <% else %>
                 <span class="text-xs bg-gray-100 text-gray-500 px-2 py-0.5 rounded-full">Not yet voted</span>
               <% end %>
-              <%= button_to clear_votes_admin_video_video_share_path(@video, share), method: :delete, class: "text-gray-300 hover:text-red-500 transition p-1 cursor-pointer", title: "Clear #{recipient.name}'s votes", data: { turbo_confirm: "Clear #{recipient.name}'s votes? They keep access to this video." } do %>
+              <%= button_to clear_votes_admin_video_video_share_path(@video, share), method: :delete, class: "text-gray-300 hover:text-red-500 transition p-1 cursor-pointer", title: "Clear #{recipient.name}'s votes for #{progress_round&.label || 'this round'}", data: { turbo_confirm: "Clear #{recipient.name}'s votes for #{progress_round&.label || 'the current round'}? Prior rounds are kept. They keep access to this video." } do %>
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
               <% end %>
               <%= button_to admin_video_video_share_path(@video, share), method: :delete, class: "text-gray-300 hover:text-red-500 transition p-1 cursor-pointer", title: "Remove #{recipient.name}'s access", data: { turbo_confirm: "Remove #{recipient.name}'s access? Their votes will remain." } do %>

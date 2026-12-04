@@ -1,6 +1,6 @@
 module Admin
   class VideosController < BaseController
-    before_action :set_video, only: [ :show, :edit, :update, :destroy, :end_voting, :reopen_voting, :begin_concept_planning, :advance_to_voting, :update_ab_results, :preview_voting, :concept_results, :voting_results, :compose, :channel_preview, :channel_preview_pair, :create_pair, :create_concept_pair, :create_variant_inline, :create_concept_inline ]
+    before_action :set_video, only: [ :show, :edit, :update, :destroy, :end_voting, :reopen_voting, :start_new_round, :begin_concept_planning, :advance_to_voting, :update_ab_results, :preview_voting, :concept_results, :voting_results, :compose, :channel_preview, :channel_preview_pair, :create_pair, :create_concept_pair, :create_variant_inline, :create_concept_inline ]
     before_action :load_video_with_vote_data, only: [ :show, :concept_results, :voting_results, :update_ab_results ]
 
     def index
@@ -8,6 +8,7 @@ module Admin
     end
 
     def show
+      @progress_round = @video.current_round || @video.latest_round
     end
 
     def concept_results
@@ -46,13 +47,23 @@ module Admin
     end
 
     def end_voting
-      @video.update!(status: "ended")
+      @video.end_current_round!
       redirect_to voting_results_admin_video_path(@video), notice: "Voting ended. Record A/B test results on the voting results page."
     end
 
     def reopen_voting
-      @video.update!(status: "voting")
-      redirect_to admin_video_path(@video), notice: "Voting reopened."
+      @video.reopen_current_round!
+      redirect_to admin_video_path(@video), notice: "Voting reopened for #{@video.current_round.label}."
+    end
+
+    def start_new_round
+      unless @video.voting? || @video.ended?
+        redirect_to admin_video_path(@video), alert: "Start a new round from thumbnail voting or after a round has ended."
+        return
+      end
+
+      @video.start_new_round!
+      redirect_to admin_video_path(@video), notice: "Started #{@video.current_round.label}. Previous results are preserved. A/B selections were cleared — add new options if you want, then share again."
     end
 
     def begin_concept_planning
@@ -66,6 +77,7 @@ module Admin
         return
       end
 
+      @video.ensure_current_round!
       @video.update!(status: "voting")
       redirect_to admin_video_path(@video), notice: "Advanced to thumbnail voting."
     end
@@ -82,7 +94,7 @@ module Admin
         )
       end
 
-      redirect_to voting_results_admin_video_path(@video), notice: "A/B test results updated."
+      redirect_to voting_results_admin_video_path(@video, round: @results_round&.number), notice: "A/B test results updated."
     end
 
     def preview_voting
@@ -165,6 +177,7 @@ module Admin
 
     def load_video_with_vote_data
       @video = current_admin.videos.includes(
+        :voting_rounds,
         :variant_votes,
         :vote_feedbacks,
         :top_picks,
@@ -180,11 +193,42 @@ module Admin
         }
       ).find(params[:id])
 
+      @voting_rounds = @video.voting_rounds.to_a
+      @results_round = resolve_results_round
+      round_id = @results_round&.id
+
+      @round_variant_votes = @video.variant_votes.select { |v| v.voting_round_id == round_id }
+      @round_top_picks = @video.top_picks.select { |tp| tp.voting_round_id == round_id }
+      # Interest/feedback is video-scoped and shown on every round's results.
+      @video_vote_feedbacks = @video.vote_feedbacks.to_a
+      @round_pair_votes_by_variant = @video.variants.each_with_object({}) do |variant, hash|
+        hash[variant.id] = variant.pair_votes.select { |pv| pv.voting_round_id == round_id }
+      end
+      @round_pair_votes_by_pair = @video.variants.flat_map(&:title_thumbnail_pairs).each_with_object({}) do |pair, hash|
+        hash[pair.id] = pair.pair_votes.select { |pv| pv.voting_round_id == round_id }
+      end
+      @round_top_picks_by_pair = @video.variants.flat_map(&:title_thumbnail_pairs).each_with_object({}) do |pair, hash|
+        hash[pair.id] = pair.top_picks.select { |tp| tp.voting_round_id == round_id }
+      end
+
       concept_voter_names = @video.concepts.flat_map { |c| c.concept_votes.map(&:voter_name) }
-      variant_voter_names = @video.variant_votes.map(&:voter_name)
-      pair_voter_names = @video.variants.flat_map { |v| v.pair_votes.map(&:voter_name) }
-      top_pick_voter_names = @video.top_picks.map(&:voter_name)
+      variant_voter_names = @round_variant_votes.map(&:voter_name)
+      pair_voter_names = @round_pair_votes_by_variant.values.flatten.map(&:voter_name)
+      top_pick_voter_names = @round_top_picks.map(&:voter_name)
       @all_voters = (concept_voter_names + variant_voter_names + pair_voter_names + top_pick_voter_names).uniq.sort
+      @round_voters = (variant_voter_names + pair_voter_names + top_pick_voter_names).uniq.sort
+    end
+
+    def resolve_results_round
+      if params[:round].present?
+        @voting_rounds.detect { |r| r.number == params[:round].to_i } || newest_loaded_round
+      else
+        newest_loaded_round
+      end
+    end
+
+    def newest_loaded_round
+      @voting_rounds.max_by(&:number) || @video.latest_round
     end
 
     def set_video

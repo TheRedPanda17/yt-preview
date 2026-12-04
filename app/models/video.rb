@@ -4,6 +4,7 @@ class Video < ApplicationRecord
   belongs_to :admin_user
   has_many :concepts, -> { order(:position) }, dependent: :destroy
   has_many :variants, -> { order(:position) }, dependent: :destroy
+  has_many :voting_rounds, -> { ordered }, dependent: :destroy
   has_many :variant_votes, dependent: :destroy
   has_many :vote_feedbacks, dependent: :destroy
   has_many :top_picks, dependent: :destroy
@@ -15,6 +16,7 @@ class Video < ApplicationRecord
   validates :status, inclusion: { in: STATUSES }
 
   before_validation :generate_share_token, on: :create
+  after_create :ensure_current_round!
 
   def concept_planning?
     status == "concept_planning"
@@ -36,12 +38,56 @@ class Video < ApplicationRecord
     concepts.to_a.shuffle(random: Random.new(concept_shuffle_seed(voter_name)))
   end
 
-  def clear_votes_for!(voter_name)
+  def current_round
+    voting_rounds.open_rounds.reorder(number: :desc).first || voting_rounds.reorder(number: :desc).first
+  end
+
+  def latest_round
+    voting_rounds.reorder(number: :desc).first
+  end
+
+  def ensure_current_round!
+    latest_round || voting_rounds.create!(number: 1, status: "open")
+  end
+
+  def end_current_round!
     transaction do
-      variant_votes.where(voter_name: voter_name).delete_all
-      PairVote.where(variant_id: variants.select(:id), voter_name: voter_name).delete_all
-      top_picks.where(voter_name: voter_name).delete_all
-      vote_feedbacks.where(voter_name: voter_name).delete_all
+      round = current_round
+      round&.update!(status: "closed") if round&.open?
+      update!(status: "ended")
+    end
+  end
+
+  def reopen_current_round!
+    transaction do
+      round = latest_round
+      raise ActiveRecord::RecordNotFound, "No voting round to reopen" unless round
+
+      round.update!(status: "open") if round.closed?
+      update!(status: "voting")
+    end
+  end
+
+  def start_new_round!
+    transaction do
+      latest = latest_round
+      latest.update!(status: "closed") if latest&.open?
+
+      clear_ab_selections!
+
+      voting_rounds.create!(number: next_round_number, status: "open")
+      update!(status: "voting")
+    end
+  end
+
+  def clear_votes_for!(voter_name, round: current_round)
+    raise ArgumentError, "No voting round" unless round
+
+    transaction do
+      round.variant_votes.where(voter_name: voter_name).delete_all
+      round.pair_votes.where(voter_name: voter_name).delete_all
+      round.top_picks.where(voter_name: voter_name).delete_all
+      # Interest/feedback stays on the video across rounds — not cleared with round votes.
       ConceptVote.where(concept_id: concepts.select(:id), voter_name: voter_name).delete_all
     end
   end
@@ -58,6 +104,11 @@ class Video < ApplicationRecord
     all_pairs.find_by(ab_winner: true)
   end
 
+  def clear_ab_selections!
+    TitleThumbnailPair.where(variant_id: variants.select(:id))
+                      .update_all(ab_selected: false, ab_winner: false, updated_at: Time.current)
+  end
+
   def share_url(request = nil)
     if request
       "#{request.base_url}/p/#{share_token}"
@@ -67,6 +118,10 @@ class Video < ApplicationRecord
   end
 
   private
+
+  def next_round_number
+    (voting_rounds.maximum(:number) || 0) + 1
+  end
 
   def concept_shuffle_seed(voter_name)
     Digest::SHA256.hexdigest("#{voter_name}-#{id}-concepts").to_i(16)

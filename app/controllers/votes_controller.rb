@@ -2,6 +2,7 @@ class VotesController < ApplicationController
   before_action :set_video
   before_action :set_video_share
   before_action :require_voter
+  before_action :require_active_voting_round, only: [ :vote_variant, :vote_pair, :vote_top_picks, :submit_feedback ]
 
   def vote_concept
     unless @video.concept_planning?
@@ -49,9 +50,14 @@ class VotesController < ApplicationController
     end
 
     ActiveRecord::Base.transaction do
-      @video.variant_votes.where(voter_name: voter_name).delete_all
+      @voting_round.variant_votes.where(voter_name: voter_name).delete_all
       variant_ids.each_with_index do |vid, idx|
-        @video.variant_votes.create!(voter_name: voter_name, variant_id: vid, position: idx + 1)
+        @voting_round.variant_votes.create!(
+          video: @video,
+          voter_name: voter_name,
+          variant_id: vid,
+          position: idx + 1
+        )
       end
     end
 
@@ -63,7 +69,7 @@ class VotesController < ApplicationController
     variant = @video.variants.find(params[:variant_id])
     pair = variant.title_thumbnail_pairs.find(params[:pair_id])
 
-    vote = variant.pair_votes.find_or_initialize_by(voter_name: voter_name)
+    vote = @voting_round.pair_votes.find_or_initialize_by(variant_id: variant.id, voter_name: voter_name)
     vote.title_thumbnail_pair = pair
 
     unless vote.save
@@ -93,9 +99,14 @@ class VotesController < ApplicationController
     end
 
     ActiveRecord::Base.transaction do
-      @video.top_picks.where(voter_name: voter_name).delete_all
+      @voting_round.top_picks.where(voter_name: voter_name).delete_all
       pair_ids.each_with_index do |pair_id, idx|
-        @video.top_picks.create!(voter_name: voter_name, title_thumbnail_pair_id: pair_id, position: idx + 1)
+        @voting_round.top_picks.create!(
+          video: @video,
+          voter_name: voter_name,
+          title_thumbnail_pair_id: pair_id,
+          position: idx + 1
+        )
       end
     end
 
@@ -141,6 +152,17 @@ class VotesController < ApplicationController
   def require_voter
     unless voter_name.present?
       redirect_to_step("1", alert: "Please enter your name first.")
+    end
+  end
+
+  def require_active_voting_round
+    unless @video.voting?
+      return redirect_to preview_path(@video.share_token, @video_share.token), alert: "Voting is not active."
+    end
+
+    @voting_round = @video.current_round
+    unless @voting_round&.open?
+      redirect_to preview_path(@video.share_token, @video_share.token), alert: "Voting is not active."
     end
   end
 end

@@ -14,7 +14,7 @@
     <svg class="w-7 h-7 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
   </div>
   <h1 class="text-xl font-bold text-[#0f0f0f] mb-1">Voting has ended</h1>
-  <p class="text-sm text-[#606060]">Thanks for participating, <%= @recipient.name %>! Here are the results for <strong><%= @video.working_title %></strong>.</p>
+  <p class="text-sm text-[#606060]">Thanks for participating, <%= @recipient.name %>! Here are the results for <strong><%= @video.working_title %></strong><% if @voting_round && @video.voting_rounds.size > 1 %> (<%= @voting_round.label %>)<% end %>.</p>
 </div>
 
 <%= render "previews/steps/concept_summary" %>

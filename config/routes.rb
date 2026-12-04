@@ -29,6 +29,7 @@ Rails.application.routes.draw do
       member do
         patch :end_voting
         patch :reopen_voting
+        patch :start_new_round
         patch :begin_concept_planning
         patch :advance_to_voting
         patch :update_ab_results

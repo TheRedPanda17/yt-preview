@@ -1,6 +1,22 @@
 <%= render "results_header", title: "Voting Results", show_concept_link: true %>
 
-<% if @video.ended? %>
+<% if @voting_rounds.size > 1 %>
+  <div class="mb-6 flex flex-wrap items-center gap-2">
+    <span class="text-xs font-semibold text-gray-500 uppercase tracking-wide mr-1">Round</span>
+    <% @voting_rounds.each do |round| %>
+      <% active = @results_round&.id == round.id %>
+      <%= link_to voting_results_admin_video_path(@video, round: round.number),
+            class: "text-sm px-3 py-1.5 rounded-md transition #{active ? 'bg-gray-900 text-white' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'}" do %>
+        <%= round.label %>
+        <span class="text-[10px] opacity-70"><%= round.open? ? "open" : "closed" %></span>
+      <% end %>
+    <% end %>
+  </div>
+<% elsif @results_round %>
+  <p class="text-sm text-gray-500 mb-6"><%= @results_round.label %></p>
+<% end %>
+
+<% if @video.ended? && @results_round&.id == @video.latest_round&.id %>
   <%= render "ab_results_panel" %>
 <% end %>
 
