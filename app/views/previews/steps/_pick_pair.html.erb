@@ -2,7 +2,7 @@
 <%
   variant = @variants[@variant_index]
   is_last_variant = @variant_index == @variants.size - 1
-  existing_pair_vote = variant.pair_votes.detect { |v| v.voter_name == voter_name }
+  existing_pair_id = @my_pair_votes[variant.id]
 %>
 
 <div class="mb-6">
@@ -27,7 +27,7 @@
 
   <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-x-4 gap-y-8">
     <% variant.title_thumbnail_pairs.each do |pair| %>
-      <% is_voted = existing_pair_vote&.title_thumbnail_pair_id == pair.id %>
+      <% is_voted = existing_pair_id == pair.id %>
 
       <div class="group">
         <div class="relative aspect-video bg-[#e5e5e5] rounded-xl overflow-hidden mb-3 cursor-pointer">

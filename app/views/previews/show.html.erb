@@ -82,6 +82,9 @@
                       end
       %>
       <div class="mb-8">
+        <% if @voting_round && @video.voting_rounds.size > 1 %>
+          <p class="text-xs font-medium text-[#606060] mb-3"><%= @voting_round.label %> of voting</p>
+        <% end %>
         <div class="flex items-center justify-between mb-2">
           <% step_labels.each_with_index do |label, i| %>
             <% num = i + 1 %>

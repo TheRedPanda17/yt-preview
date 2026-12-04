@@ -35,7 +35,7 @@
     </div>
   </summary>
   <div data-controller="ab-results">
-  <%= form_tag update_ab_results_admin_video_path(@video), method: :patch do %>
+  <%= form_tag update_ab_results_admin_video_path(@video, round: @results_round&.number), method: :patch do %>
     <div data-ab-results-target="abInputs">
       <% all_pairs_flat.select(&:ab_selected).each do |pair| %>
         <input type="hidden" name="ab_selected_pair_ids[]" value="<%= pair.id %>">
