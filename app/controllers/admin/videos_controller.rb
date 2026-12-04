@@ -220,10 +220,14 @@ module Admin
 
     def resolve_results_round
       if params[:round].present?
-        @voting_rounds.detect { |r| r.number == params[:round].to_i } || @video.latest_round
+        @voting_rounds.detect { |r| r.number == params[:round].to_i } || newest_loaded_round
       else
-        @video.latest_round
+        newest_loaded_round
       end
+    end
+
+    def newest_loaded_round
+      @voting_rounds.max_by(&:number) || @video.latest_round
     end
 
     def set_video

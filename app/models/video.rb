@@ -39,11 +39,11 @@ class Video < ApplicationRecord
   end
 
   def current_round
-    voting_rounds.open_rounds.order(number: :desc).first || voting_rounds.order(number: :desc).first
+    voting_rounds.open_rounds.reorder(number: :desc).first || voting_rounds.reorder(number: :desc).first
   end
 
   def latest_round
-    voting_rounds.order(number: :desc).first
+    voting_rounds.reorder(number: :desc).first
   end
 
   def ensure_current_round!
