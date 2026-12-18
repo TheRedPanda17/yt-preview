@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[7.2].define(version: 2026_12_04_195000) do
+ActiveRecord::Schema[7.2].define(version: 2026_12_18_153000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "plpgsql"
 
@@ -112,6 +112,16 @@ ActiveRecord::Schema[7.2].define(version: 2026_12_04_195000) do
     t.index ["variant_id"], name: "index_pair_votes_on_variant_id"
     t.index ["voting_round_id", "variant_id", "voter_name"], name: "index_pair_votes_on_round_variant_voter", unique: true
     t.index ["voting_round_id"], name: "index_pair_votes_on_voting_round_id"
+  end
+
+  create_table "round_exclusions", force: :cascade do |t|
+    t.bigint "voting_round_id", null: false
+    t.string "excludable_type", null: false
+    t.bigint "excludable_id", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["voting_round_id", "excludable_type", "excludable_id"], name: "index_round_exclusions_uniqueness", unique: true
+    t.index ["voting_round_id"], name: "index_round_exclusions_on_voting_round_id"
   end
 
   create_table "recipients", force: :cascade do |t|
@@ -233,6 +243,7 @@ ActiveRecord::Schema[7.2].define(version: 2026_12_04_195000) do
   add_foreign_key "pair_votes", "variants"
   add_foreign_key "pair_votes", "voting_rounds"
   add_foreign_key "recipients", "admin_users"
+  add_foreign_key "round_exclusions", "voting_rounds"
   add_foreign_key "title_thumbnail_pairs", "variants"
   add_foreign_key "top_picks", "title_thumbnail_pairs"
   add_foreign_key "top_picks", "videos"
