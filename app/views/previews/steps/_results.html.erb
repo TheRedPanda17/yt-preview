@@ -1,6 +1,6 @@
 <!-- Results view: shown when voting has ended -->
 <%
-  all_pairs = @variants.flat_map(&:title_thumbnail_pairs)
+  all_pairs = @variants.flat_map { |variant| @pairs_by_variant_id[variant.id] || [] }
   ab_selected = all_pairs.select(&:ab_selected)
   ab_winner = all_pairs.detect(&:ab_winner)
 

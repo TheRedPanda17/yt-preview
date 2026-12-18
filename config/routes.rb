@@ -63,10 +63,12 @@ Rails.application.routes.draw do
       resources :variants do
         member do
           patch :move
+          patch :restore
         end
         resources :pairs, controller: "pairs" do
           member do
             patch :move
+            patch :restore
           end
         end
       end

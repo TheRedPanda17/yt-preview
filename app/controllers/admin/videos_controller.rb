@@ -9,6 +9,17 @@ module Admin
 
     def show
       @progress_round = @video.current_round || @video.latest_round
+      @soft_remove_from_round = @progress_round&.supports_soft_removal?
+      @excluded_variant_ids = (@progress_round&.excluded_variant_ids || []).to_set
+      @excluded_pair_ids = (@progress_round&.excluded_pair_ids || []).to_set
+      @active_variants = @video.variants_for_round(@progress_round, excluded_variant_ids: @excluded_variant_ids)
+      @active_pairs_by_variant_id = @video.variants.each_with_object({}) do |variant, hash|
+        hash[variant.id] = @video.pairs_for_variant_in_round(
+          variant,
+          @progress_round,
+          excluded_pair_ids: @excluded_pair_ids
+        )
+      end
     end
 
     def concept_results
@@ -177,10 +188,10 @@ module Admin
 
     def load_video_with_vote_data
       @video = current_admin.videos.includes(
-        :voting_rounds,
         :variant_votes,
         :vote_feedbacks,
         :top_picks,
+        voting_rounds: :round_exclusions,
         video_shares: :recipient,
         concepts: {
           concept_pairs: { thumbnail_attachment: :blob },

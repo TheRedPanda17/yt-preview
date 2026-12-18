@@ -1,7 +1,9 @@
 module Admin
   class VariantsController < BaseController
+    include RoundRemovable
+
     before_action :set_video
-    before_action :set_variant, only: [ :show, :edit, :update, :destroy, :move ]
+    before_action :set_variant, only: [ :show, :edit, :update, :destroy, :move, :restore ]
 
     def show
     end
@@ -52,8 +54,18 @@ module Admin
     end
 
     def destroy
-      @variant.destroy
-      redirect_to admin_video_path(@video), notice: "Variant removed."
+      if soft_remove_from_round?
+        round = soft_remove_record!(@variant)
+        redirect_to admin_video_path(@video), notice: "Variant removed from #{round.label}. Prior round history is preserved."
+      else
+        @variant.destroy
+        redirect_to admin_video_path(@video), notice: "Variant removed."
+      end
+    end
+
+    def restore
+      round = restore_record!(@variant)
+      redirect_to admin_video_path(@video), notice: "Variant restored to #{round.label}."
     end
 
     private

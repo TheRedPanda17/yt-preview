@@ -92,6 +92,21 @@ class Video < ApplicationRecord
     end
   end
 
+  def variants_for_round(round, excluded_variant_ids: nil)
+    return variants.to_a unless round
+
+    excluded_ids = (excluded_variant_ids || round.excluded_variant_ids).to_set
+    variants.reject { |variant| excluded_ids.include?(variant.id) }
+  end
+
+  def pairs_for_variant_in_round(variant, round, excluded_pair_ids: nil)
+    pairs = variant.title_thumbnail_pairs.to_a
+    return pairs unless round
+
+    excluded_ids = (excluded_pair_ids || round.excluded_pair_ids).to_set
+    pairs.reject { |pair| excluded_ids.include?(pair.id) }
+  end
+
   def all_pairs
     TitleThumbnailPair.joins(:variant).where(variants: { video_id: id }).order(:position)
   end

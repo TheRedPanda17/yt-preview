@@ -3,7 +3,8 @@ class PreviewsController < ApplicationController
 
   def show
     @video = Video.includes(
-      :admin_user, :voting_rounds, :vote_feedbacks, :top_picks, :variant_votes,
+      :admin_user, :vote_feedbacks, :top_picks, :variant_votes,
+      voting_rounds: :round_exclusions,
       video_shares: :recipient,
       concepts: { concept_pairs: { thumbnail_attachment: :blob }, concept_votes: [] },
       variants: { title_thumbnail_pairs: [ :pair_votes, :top_picks, { thumbnail_attachment: :blob } ], pair_votes: [], variant_votes: [] }
@@ -11,9 +12,18 @@ class PreviewsController < ApplicationController
     @video_share = @video.video_shares.includes(:recipient).find_by!(token: params[:recipient_token])
     @recipient = @video_share.recipient
     @admin = @video.admin_user
-    @variants = @video.variants
     @voting_round = @video.ended? ? @video.latest_round : @video.current_round
     round_id = @voting_round&.id
+    @excluded_variant_ids = (@voting_round&.excluded_variant_ids || []).to_set
+    @excluded_pair_ids = (@voting_round&.excluded_pair_ids || []).to_set
+    @variants = @video.variants_for_round(@voting_round, excluded_variant_ids: @excluded_variant_ids)
+    @pairs_by_variant_id = @variants.each_with_object({}) do |variant, hash|
+      hash[variant.id] = @video.pairs_for_variant_in_round(
+        variant,
+        @voting_round,
+        excluded_pair_ids: @excluded_pair_ids
+      )
+    end
 
     # Auto-set voter name from recipient
     cookies.signed.permanent[:voter_name] = @recipient.name
@@ -47,11 +57,12 @@ class PreviewsController < ApplicationController
 
     # Step counts for progress bar
     @total_variants = @variants.size
-    @variant_ranks_done = @my_variant_votes.size == @total_variants
-    @pair_votes_cast = @variants.count do |v|
+    @variant_ranks_done = @my_variant_votes.size == @total_variants && @total_variants > 0
+    @variants_with_pairs = @variants.select { |v| @pairs_by_variant_id[v.id].any? }
+    @pair_votes_cast = @variants_with_pairs.count do |v|
       v.pair_votes.any? { |pv| pv.voter_name == voter_name && pv.voting_round_id == round_id }
     end
-    @all_pairs_voted = @pair_votes_cast == @total_variants
+    @all_pairs_voted = @pair_votes_cast == @variants_with_pairs.size && @variants_with_pairs.any?
     @has_top_picks = @my_top_picks.size == 3
   rescue ActiveRecord::RecordNotFound
     render :unauthorized, layout: "preview", status: :not_found
