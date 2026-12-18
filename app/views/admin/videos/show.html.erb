@@ -83,10 +83,15 @@
   # Precompute vote progress for the current/latest round
   progress_round = @progress_round || @video.current_round || @video.latest_round
   progress_round_id = progress_round&.id
+  soft_remove_from_round = @soft_remove_from_round
+  excluded_variant_ids = @excluded_variant_ids || Set.new
+  excluded_pair_ids = @excluded_pair_ids || Set.new
+  active_variants = @active_variants || @video.variants.to_a
+  active_pairs_by_variant_id = @active_pairs_by_variant_id || {}
   round_variant_votes = @video.variant_votes.select { |v| v.voting_round_id == progress_round_id }
-  variants_with_pairs = @video.variants.select { |v| v.title_thumbnail_pairs.any? }
+  variants_with_pairs = active_variants.select { |v| (active_pairs_by_variant_id[v.id] || v.title_thumbnail_pairs).any? }
   total_pair_slots = variants_with_pairs.size
-  total_variant_count_for_summary = @video.variants.size
+  total_variant_count_for_summary = active_variants.size
   votes_all_done = 0
   votes_in_progress = 0
   votes_not_started = 0
@@ -202,11 +207,9 @@
               <%
                 name = recipient.name
                 variant_rank_count = round_variant_votes.count { |v| v.voter_name == name }
-                total_variant_count = @video.variants.size
+                total_variant_count = total_variant_count_for_summary
                 has_variant_rankings = variant_rank_count == total_variant_count && total_variant_count > 0
-                variants_with_pairs = @video.variants.select { |v| v.title_thumbnail_pairs.any? }
                 pair_votes_cast = variants_with_pairs.count { |v| v.pair_votes.any? { |pv| pv.voter_name == name && pv.voting_round_id == progress_round_id } }
-                total_pair_slots = variants_with_pairs.size
                 all_done = has_variant_rankings && pair_votes_cast == total_pair_slots && total_pair_slots > 0
                 has_any_vote = variant_rank_count > 0 || pair_votes_cast > 0
               %>
@@ -289,12 +292,16 @@
 <% else %>
   <div class="space-y-8">
     <% @video.variants.each do |variant| %>
-      <div class="bg-white rounded-xl border border-gray-200 overflow-hidden">
+      <% variant_excluded = soft_remove_from_round && excluded_variant_ids.include?(variant.id) %>
+      <div class="bg-white rounded-xl border border-gray-200 overflow-hidden <%= 'opacity-60' if variant_excluded %>">
         <!-- Variant Header -->
         <div class="flex justify-between items-center px-5 py-3 bg-gray-50 border-b border-gray-200">
           <div class="flex items-center gap-3">
             <h3 class="font-semibold text-gray-900"><%= variant.name %></h3>
             <span class="text-xs text-gray-500"><%= variant.title_thumbnail_pairs.size %> pair<%= variant.title_thumbnail_pairs.size == 1 ? '' : 's' %></span>
+            <% if variant_excluded %>
+              <span class="text-xs font-medium px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">Removed from <%= progress_round.label %></span>
+            <% end %>
           </div>
           <div class="flex items-center gap-2">
             <%= button_to move_admin_video_variant_path(@video, variant, direction: "up"), method: :patch, class: "text-gray-400 hover:text-gray-700 p-1 rounded hover:bg-gray-100 transition cursor-pointer" do %>
@@ -306,7 +313,13 @@
             <span class="text-gray-200">|</span>
             <%= link_to "Add Pair", new_admin_video_variant_pair_path(@video, variant), class: "text-xs bg-gray-200 text-gray-700 px-2.5 py-1 rounded-md hover:bg-gray-300 transition" %>
             <%= link_to "Edit", edit_admin_video_variant_path(@video, variant), class: "text-xs text-gray-500 hover:text-gray-700" %>
-            <%= button_to "Remove", admin_video_variant_path(@video, variant), method: :delete, class: "text-xs text-red-500 hover:text-red-700", data: { turbo_confirm: "Delete this variant?" } %>
+            <% if variant_excluded %>
+              <%= button_to "Restore", restore_admin_video_variant_path(@video, variant), method: :patch, class: "text-xs text-emerald-600 hover:text-emerald-800" %>
+            <% elsif soft_remove_from_round %>
+              <%= button_to "Remove", admin_video_variant_path(@video, variant), method: :delete, class: "text-xs text-red-500 hover:text-red-700", data: { turbo_confirm: "Remove this variant from #{progress_round.label}? It will be kept for prior round history." } %>
+            <% else %>
+              <%= button_to "Remove", admin_video_variant_path(@video, variant), method: :delete, class: "text-xs text-red-500 hover:text-red-700", data: { turbo_confirm: "Delete this variant?" } %>
+            <% end %>
           </div>
         </div>
 
@@ -317,7 +330,8 @@
           <% else %>
             <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
               <% variant.title_thumbnail_pairs.each do |pair| %>
-                <div class="group relative">
+                <% pair_excluded = soft_remove_from_round && excluded_pair_ids.include?(pair.id) %>
+                <div class="group relative <%= 'opacity-60' if pair_excluded %>">
                   <!-- YouTube Card Preview -->
                   <div class="yt-card">
                     <!-- Thumbnail -->
@@ -369,10 +383,21 @@
                     <%= link_to edit_admin_video_variant_pair_path(@video, variant, pair), class: "text-gray-400 hover:text-gray-700 p-1 rounded hover:bg-gray-100 transition" do %>
                       <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" /></svg>
                     <% end %>
-                    <%= button_to admin_video_variant_pair_path(@video, variant, pair), method: :delete, class: "text-red-300 hover:text-red-600 p-1 rounded hover:bg-red-50 transition cursor-pointer", data: { turbo_confirm: "Delete this pair?" } do %>
-                      <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
+                    <% if pair_excluded %>
+                      <%= button_to "Restore", restore_admin_video_variant_pair_path(@video, variant, pair), method: :patch, class: "text-xs text-emerald-600 hover:text-emerald-800 px-1" %>
+                    <% elsif soft_remove_from_round %>
+                      <%= button_to admin_video_variant_pair_path(@video, variant, pair), method: :delete, class: "text-red-300 hover:text-red-600 p-1 rounded hover:bg-red-50 transition cursor-pointer", data: { turbo_confirm: "Remove this pair from #{progress_round.label}? It will be kept for prior round history." } do %>
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
+                      <% end %>
+                    <% else %>
+                      <%= button_to admin_video_variant_pair_path(@video, variant, pair), method: :delete, class: "text-red-300 hover:text-red-600 p-1 rounded hover:bg-red-50 transition cursor-pointer", data: { turbo_confirm: "Delete this pair?" } do %>
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
+                      <% end %>
                     <% end %>
                   </div>
+                  <% if pair_excluded %>
+                    <p class="mt-1 text-xs text-amber-700">Removed from <%= progress_round.label %></p>
+                  <% end %>
                 </div>
               <% end %>
             </div>
