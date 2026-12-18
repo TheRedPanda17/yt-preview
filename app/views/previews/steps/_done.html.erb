@@ -1,6 +1,6 @@
 <!-- Done: Thank you page -->
 <%
-  all_pairs = @variants.flat_map(&:title_thumbnail_pairs)
+  all_pairs = @variants.flat_map { |variant| @pairs_by_variant_id[variant.id] || [] }
   pairs_by_id = all_pairs.index_by(&:id)
 %>
 

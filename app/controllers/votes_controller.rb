@@ -37,14 +37,15 @@ class VotesController < ApplicationController
   end
 
   def vote_variant
+    variants = @video.variants_for_round(@voting_round)
     variant_ids = Array(params[:variant_ids]).map(&:to_i).uniq
-    total_variants = @video.variants.size
+    total_variants = variants.size
 
     if variant_ids.size != total_variants
       return redirect_to_step("1", alert: "Please rank all #{total_variants} variants.")
     end
 
-    valid_ids = @video.variants.pluck(:id)
+    valid_ids = variants.map(&:id)
     unless (variant_ids - valid_ids).empty?
       return redirect_to_step("1", alert: "Invalid selection.")
     end
@@ -66,8 +67,17 @@ class VotesController < ApplicationController
   end
 
   def vote_pair
-    variant = @video.variants.find(params[:variant_id])
-    pair = variant.title_thumbnail_pairs.find(params[:pair_id])
+    variants = @video.variants_for_round(@voting_round)
+    variant = variants.detect { |v| v.id == params[:variant_id].to_i }
+    unless variant
+      return redirect_to_step("2", vi: params[:vi], alert: "That variant is not in this round.")
+    end
+
+    pair = @video.pairs_for_variant_in_round(variant, @voting_round)
+                 .detect { |p| p.id == params[:pair_id].to_i }
+    unless pair
+      return redirect_to_step("2", vi: params[:vi], alert: "That pair is not in this round.")
+    end
 
     vote = @voting_round.pair_votes.find_or_initialize_by(variant_id: variant.id, voter_name: voter_name)
     vote.title_thumbnail_pair = pair
@@ -79,7 +89,7 @@ class VotesController < ApplicationController
     # Move to next variant or step 3
     current_vi = (params[:vi] || "0").to_i
     next_vi = current_vi + 1
-    if next_vi < @video.variants.size
+    if next_vi < variants.size
       redirect_to_step("2", vi: next_vi, notice: "Vote recorded!")
     else
       redirect_to_step("3", notice: "All pair votes recorded!")
@@ -93,7 +103,9 @@ class VotesController < ApplicationController
       return redirect_to_step("3", alert: "Please pick exactly 3 favorites.")
     end
 
-    all_pair_ids = @video.variants.flat_map { |v| v.title_thumbnail_pairs.map(&:id) }
+    all_pair_ids = @video.variants_for_round(@voting_round).flat_map do |variant|
+      @video.pairs_for_variant_in_round(variant, @voting_round).map(&:id)
+    end
     unless (pair_ids - all_pair_ids).empty?
       return redirect_to_step("3", alert: "Invalid selection.")
     end

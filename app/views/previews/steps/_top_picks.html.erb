@@ -1,6 +1,6 @@
 <!-- Step 3: Rank top 3 overall picks -->
 <%
-  all_pairs = @variants.flat_map(&:title_thumbnail_pairs)
+  all_pairs = @variants.flat_map { |variant| @pairs_by_variant_id[variant.id] || [] }
   my_top_pick_ids = @my_top_picks.map(&:title_thumbnail_pair_id)
   top_pick_positions = @my_top_picks.each_with_object({}) { |tp, h| h[tp.title_thumbnail_pair_id] = tp.position }
 %>
