@@ -1,7 +1,9 @@
 module Admin
   class PairsController < BaseController
+    include RoundRemovable
+
     before_action :set_video_and_variant
-    before_action :set_pair, only: [ :edit, :update, :destroy, :move ]
+    before_action :set_pair, only: [ :edit, :update, :destroy, :move, :restore ]
 
     def new
       @pair = @variant.title_thumbnail_pairs.build
@@ -52,8 +54,18 @@ module Admin
     end
 
     def destroy
-      @pair.destroy
-      redirect_to admin_video_path(@video), notice: "Pair removed."
+      if soft_remove_from_round?
+        round = soft_remove_record!(@pair)
+        redirect_to admin_video_path(@video), notice: "Pair removed from #{round.label}. Prior round history is preserved."
+      else
+        @pair.destroy
+        redirect_to admin_video_path(@video), notice: "Pair removed."
+      end
+    end
+
+    def restore
+      round = restore_record!(@pair)
+      redirect_to admin_video_path(@video), notice: "Pair restored to #{round.label}."
     end
 
     private
